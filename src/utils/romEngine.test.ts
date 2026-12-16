@@ -410,6 +410,7 @@ test('generateDesktopExeArtifacts builds Windows .NET csc.exe compiler, Electron
   const electronBat = files.find((f) => f.path === 'build_electron_exe.bat')!;
 
   assert.ok(yml.content.includes('contents: write'));
+  assert.ok(!yml.content.includes('cache: npm'));
   assert.ok(yml.content.includes('softprops/action-gh-release@v2'));
   assert.ok(yml.content.includes("default: '1.2.0'"));
   assert.ok(yml.content.includes('default: true'));
