@@ -1,0 +1,6 @@
+{
+  "name": "HyperOS ROM Studio",
+  "description": "Công cụ tự động phân tích, tối ưu hóa và đóng gói ROM gốc Xiaomi HyperOS thành ROM tùy chỉnh, module Magisk/KernelSU và script ADB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

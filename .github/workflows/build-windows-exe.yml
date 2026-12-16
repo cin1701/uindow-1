@@ -1,0 +1,97 @@
+name: Auto Build & Release Windows EXE (HyperOS ROM Studio)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Số phiên bản phát hành (ví dụ: 1.0.1 — để trống sẽ lấy theo package.json)'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Đánh dấu là bản thử nghiệm (Pre-release)'
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve version & release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw -Path package.json | ConvertFrom-Json
+          $pkgVer = $pkg.version
+          $inputVer = "${{ github.event.inputs.release_version }}".Trim().TrimStart('v')
+          $refName = "${{ github.ref_name }}"
+
+          if ("${{ github.ref }}" -like "refs/tags/v*") {
+            $ver = $refName.TrimStart('v')
+            $tag = $refName
+          } elseif ($inputVer -ne "") {
+            $ver = $inputVer
+            $tag = "v$ver"
+          } else {
+            $ver = $pkgVer
+            $tag = "v$pkgVer-build.${{ github.run_number }}"
+          }
+
+          npm version $ver --no-git-tag-version --allow-same-version
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Install dependencies & Electron Builder
+        run: |
+          npm install
+          npm install -D electron electron-builder
+
+      - name: Run TypeScript lint & unit tests
+        run: |
+          npm run lint
+          npx tsx --test src/utils/romEngine.test.ts
+
+      - name: Build web assets and Windows EXE (Setup + Portable)
+        run: npm run build:exe
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HyperOS-ROM-Studio-${{ steps.meta.outputs.tag }}-win-x64
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/*.yml
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: HyperOS ROM Studio ${{ steps.meta.outputs.tag }}
+          draft: false
+          prerelease: ${{ github.event.inputs.prerelease || false }}
+          generate_release_notes: true
+          files: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/*.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
